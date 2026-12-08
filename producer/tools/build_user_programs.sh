@@ -164,7 +164,10 @@ install_meson_project() {
     local dest_dir="$3"
     shift 3
     local build_dir="${source_dir}/build-${ARCH}"
-    local staging_dir="${BUILDROOT_DIR}/output/staging"
+    # The sysroot the toolchain and its pkg-config search. Buildroot's
+    # output/staging is only a link to it, absent from an extracted host SDK.
+    local staging_dir
+    staging_dir="$("${toolchain_gcc}" -print-sysroot)"
 
     echo "Building ${name}..."
     rm -rf "${build_dir}"
