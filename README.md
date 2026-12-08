@@ -126,9 +126,11 @@ The rootfs and Mozc hashes are populated from the published `v0.1.0` release.
 Starting with `v0.2.0`, the release workflow also builds and attaches the
 `apps-demo` archive (zathura, green, fbdoom, and the kvmtool binary) for both
 architectures; its hashes are TODO until that release is cut and are then
-filled from the generated `manifest-apps-demo-<arch>.toml` fragments. The
-`kvmtool` and `shv-guest` manifests remain TODO; the kvmtool binary currently
-ships inside the `apps-demo` archive.
+filled from the generated `manifest-apps-demo-<arch>.toml` fragments. The release
+workflow also attaches the `shv-guest` archive for both architectures, with
+the guest kernel's source in `shv-guest-sources-<arch>`. The `kvmtool`
+manifest remains TODO; the kvmtool binary currently ships inside the
+`apps-demo` archive.
 
 Scarlet's `bundles/linux/bundle.toml` pins this repository at a revision and
 consumes `bundles/rootfs` and `bundles/mozc`; once the apps-demo hashes above
