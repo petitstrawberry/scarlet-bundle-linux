@@ -154,6 +154,76 @@ jobs:
             producer/legal-info-${{ matrix.arch }}-${{ inputs.version }}.tar.zst
             producer/manifest-${{ matrix.arch }}.toml
 
+      - name: Install SHV guest prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bison fakeroot flex libelf-dev libssl-dev
+
+      # The guest initramfs is the rootfs above with device nodes, which
+      # fakeroot records without root.
+      - name: Build SHV guest kernel and initramfs
+        env:
+          ARCH: ${{ matrix.arch }}
+          BUILDROOT_DIR: ${{ github.workspace }}/producer/cache/buildroot-${{ matrix.arch }}
+          PREBUILT_DIR: ${{ github.workspace }}/producer/prebuilt
+          WORKDIR: ${{ github.workspace }}/producer/cache/work
+        run: fakeroot bash producer/tools/build_guest_image.sh
+
+      # The kernel is GPL-2.0: its exact source and configuration ship beside
+      # the binary. The initramfs is the rootfs, covered by legal-info.
+      - name: Package SHV guest and its kernel source
+        working-directory: producer
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          kernel_dir="cache/work/linux-guest-${ARCH}"
+          kernel_version="$(git -C "${kernel_dir}" describe --tags --exact-match)"
+          stage="shv-guest-${ARCH}"
+          rm -rf "${stage}"
+          mkdir -p "${stage}/usr/bin" "${stage}/usr/share/shv-guest"
+          cp "prebuilt/${ARCH}/bin/guest-Image" "prebuilt/${ARCH}/bin/guest-initramfs.cpio.gz" "${stage}/usr/bin/"
+          cp "${kernel_dir}/.config" "${stage}/usr/share/shv-guest/linux.config"
+          printf '%s\n' "${kernel_version}" > "${stage}/usr/share/shv-guest/linux-version"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
+            --pax-option=delete=atime,delete=ctime -cf - "${stage}" | \
+            zstd -q --no-progress -19 -T0 -f -o "shv-guest-${ARCH}-${VERSION}.tar.zst"
+          cp "${kernel_dir}/.config" "cache/work/scarlet-guest.config"
+          git -C "${kernel_dir}" archive --format=tar --prefix="linux-${kernel_version}/" \
+            --add-file="${PWD}/cache/work/scarlet-guest.config" HEAD | \
+            zstd -q --no-progress -19 -T0 -f -o "shv-guest-sources-${ARCH}-${VERSION}.tar.zst"
+
+      - name: Compute SHV guest manifest hash
+        id: guest
+        working-directory: producer
+        run: |
+          artifact_hash="$(../scripts/compute-artifact-hash.sh \
+            "shv-guest-${{ matrix.arch }}-${{ inputs.version }}.tar.zst")"
+          printf 'sha256=%s\n' "${artifact_hash}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate SHV guest manifest fragment
+        working-directory: producer
+        run: |
+          cat > "manifest-shv-guest-${{ matrix.arch }}.toml" <<EOF
+          [[layers]]
+          kind = "archive"
+          url = "https://github.com/${{ github.repository }}/releases/download/${{ inputs.version }}/shv-guest-${{ matrix.arch }}-${{ inputs.version }}.tar.zst"
+          sha256 = "${{ steps.guest.outputs.sha256 }}"
+          format = "tar-zst"
+          strip_components = 1
+          to = "/system/linux-${{ matrix.arch }}"
+          EOF
+
+      - name: Upload SHV guest release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-shv-guest-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            producer/shv-guest-${{ matrix.arch }}-${{ inputs.version }}.tar.zst
+            producer/shv-guest-sources-${{ matrix.arch }}-${{ inputs.version }}.tar.zst
+            producer/manifest-shv-guest-${{ matrix.arch }}.toml
+
       - name: Save Buildroot output cache
         uses: actions/cache/save@v4
         with:

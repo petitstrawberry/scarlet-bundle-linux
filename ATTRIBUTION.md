@@ -32,7 +32,12 @@ GitHub Releases:
   `green`, `fbdoom`, `lkvm`)
 - `mozc-<arch>-vX.Y.Z.tar.zst` - Mozc server assets
 - `kvmtool-<arch>-vX.Y.Z.tar.zst` - kvmtool (riscv64 only)
-- `shv-guest-<arch>-vX.Y.Z.tar.zst` - SHV guest kernel + initramfs
+- `shv-guest-<arch>-vX.Y.Z.tar.zst` - SHV guest Linux kernel (`usr/bin/guest-Image`),
+  initramfs (`usr/bin/guest-initramfs.cpio.gz`, the rootfs above with device
+  nodes), and the kernel's configuration and version (`usr/share/shv-guest/`)
+- `shv-guest-sources-<arch>-vX.Y.Z.tar.zst` - the complete Linux source the
+  guest kernel was built from (GPL-2.0, upstream stable tag, unmodified),
+  with the build configuration as `scarlet-guest.config`
 
 Nightly validation builds include rootfs, legal-info, apps-demo, and Mozc
 archives as temporary GitHub Actions artifacts; they are not stable bundle
