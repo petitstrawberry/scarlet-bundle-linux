@@ -5,8 +5,8 @@ Producer repository for the Linux userspace artifacts consumed by the
 
 This repository hosts the Buildroot configuration, build scripts, and runtime
 bundle manifests used to generate per-architecture Linux root filesystems and
-auxiliary user-space artifacts (Mozc, kvmtool, demo applications, and the SHV
-guest kernel/initramfs) for Scarlet.
+auxiliary user-space artifacts (Mozc, kvmtool, demo applications, the SHV
+guest kernel/initramfs, and crosvm with its Linux guest) for Scarlet.
 
 ## Building Buildroot root filesystems
 
@@ -49,6 +49,30 @@ Full builds use Buildroot's configured host-zstd to create `.zst` artifacts.
 The legal-info archive is created from Buildroot's `make legal-info` output
 with normalized GNU tar metadata.
 
+## Building crosvm
+
+`build_crosvm.sh` builds upstream crosvm at a pinned revision for AArch64,
+and `build_crosvm_linux_guest.sh` builds the Linux 6.12 Image and static
+BusyBox that Scarlet's crosvm Linux fixture boots. crosvm links glibc rather
+than the Buildroot rootfs's musl, so both run on a native Linux/arm64 host
+(Ubuntu 24.04, the `ubuntu-24.04-arm` runner in CI) with their own toolchains
+instead of the Buildroot SDK:
+
+```bash
+# On Ubuntu 24.04 arm64, with Rust 1.88.0 and the packages
+# .github/workflows/crosvm.yml installs.
+bash producer/tools/build_crosvm.sh
+bash producer/tools/build_crosvm_linux_guest.sh
+```
+
+`crosvm-aarch64.tar.zst` holds `usr/bin/crosvm`, each glibc library it loads
+at that library's absolute path, and the copyright and version of every Ubuntu
+package they come from. `crosvm-linux-guest-aarch64.tar.zst` holds
+`guest/Image` and `guest/busybox` with their configurations, and
+`crosvm-linux-guest-sources-aarch64.tar.zst` their exact sources. Each archive
+has one top-level directory; Scarlet unpacks the first two with
+`strip_components = 1` at `/systems/linux-aarch64`.
+
 ## License
 
 GPL-2.0-only. See [LICENSE](LICENSE) and [ATTRIBUTION.md](ATTRIBUTION.md) for
@@ -78,6 +102,8 @@ scarlet-bundle-linux/
 │   │   ├── build_kvmtool.sh         # riscv64 only
 │   │   ├── build_guest_image.sh
 │   │   ├── build_guest_kernel.sh
+│   │   ├── build_crosvm.sh          # crosvm + its glibc runtime (arm64 host)
+│   │   ├── build_crosvm_linux_guest.sh  # crosvm fixture's Linux guest
 │   │   └── deploy_rootfs.sh
 │   ├── tests/                       # focused shell tests
 │   ├── cache/buildroot-<arch>/      # source + output/ work directories
@@ -98,6 +124,7 @@ scarlet-bundle-linux/
 | `mozc` | Mozc server + dictionary | Mozc upstream change |
 | `kvmtool` | kvmtool (riscv64 only) | kvmtool upstream change |
 | `shv-guest` | guest kernel + initramfs for nested virt | guest kernel bump or rootfs refresh |
+| `crosvm` | crosvm + glibc runtime; Linux guest Image + BusyBox (aarch64 only) | crosvm or guest kernel bump |
 
 All artifacts for a given `vX.Y.Z` are attached to a single GitHub Release
 tag. Daily validation builds are retained temporarily as GitHub Actions

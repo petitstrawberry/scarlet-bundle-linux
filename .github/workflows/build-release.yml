@@ -466,12 +466,19 @@ jobs:
           path: producer/cache/work
           key: apps-demo-work-${{ runner.os }}-${{ matrix.arch }}-v1-${{ hashFiles('producer/tools/build_user_programs.sh', 'producer/tools/package_apps_demo.sh') }}
 
+  crosvm:
+    name: Build crosvm
+    uses: ./.github/workflows/crosvm.yml
+    with:
+      version: ${{ inputs.version }}
+
   release:
     name: Create draft release
     needs:
       - buildroot
       - mozc
       - apps-demo
+      - crosvm
     if: success() && inputs.publish
     runs-on: ubuntu-24.04
     permissions:
