@@ -1,0 +1,115 @@
+name: crosvm
+
+# crosvm and the Linux guest of Scarlet's crosvm fixtures. Both are built on
+# a native Linux/arm64 runner: crosvm links glibc, which the musl Buildroot
+# SDK does not provide. Build release calls this for its assets; pull
+# requests that change it run it as a check.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/crosvm.yml
+      - producer/tools/build_crosvm.sh
+      - producer/tools/build_crosvm_linux_guest.sh
+
+permissions:
+  contents: read
+
+jobs:
+  crosvm:
+    name: Build crosvm (aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    env:
+      VERSION: ${{ inputs.version || 'check' }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # deb-src entries let build_crosvm.sh fetch the source packages of the
+      # Ubuntu libraries it redistributes. Upgrading those libraries to the
+      # archive's current versions keeps their sources on the mirror.
+      - name: Install build prerequisites
+        run: |
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          grep -q '^Types: deb deb-src$' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+            build-essential curl ca-certificates git pkg-config libcap-dev libssl-dev \
+            clang libclang-dev protobuf-compiler python3 \
+            flex bison bc libelf-dev xz-utils bzip2 cpio file zstd \
+            libc6 libcap2 libgcc-s1
+
+      # The same Rust release crosvm was first brought up with on Scarlet.
+      - name: Install Rust 1.88.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o "${RUNNER_TEMP}/rustup-init.sh"
+          sh "${RUNNER_TEMP}/rustup-init.sh" -y --profile minimal --default-toolchain 1.88.0
+          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+
+      - name: Build crosvm
+        env:
+          WORKDIR: ${{ github.workspace }}/producer/cache/work
+          ARTIFACT_DIR: ${{ github.workspace }}/producer/artifacts
+        run: bash producer/tools/build_crosvm.sh
+
+      - name: Build the Linux guest
+        env:
+          WORKDIR: ${{ github.workspace }}/producer/cache/work
+          ARTIFACT_DIR: ${{ github.workspace }}/producer/artifacts
+        run: bash producer/tools/build_crosvm_linux_guest.sh
+
+      - name: Materialize versioned artifacts
+        working-directory: producer
+        run: |
+          for name in crosvm-aarch64 crosvm-sources-aarch64 \
+                      crosvm-linux-guest-aarch64 crosvm-linux-guest-sources-aarch64; do
+            cp "artifacts/${name}.tar.zst" "${name/-aarch64/-aarch64-${VERSION}}.tar.zst"
+          done
+          ls -l ./*.tar.zst
+
+      - name: Generate manifest fragment
+        working-directory: producer
+        run: |
+          {
+            for name in crosvm-aarch64 crosvm-linux-guest-aarch64; do
+              file="${name}-${VERSION}.tar.zst"
+              printf '[[layers]]\nkind = "archive"\n'
+              printf 'url = "https://github.com/%s/releases/download/%s/%s"\n' \
+                "${GITHUB_REPOSITORY}" "${VERSION}" "${file}"
+              printf 'sha256 = "%s"\n' "$(../scripts/compute-artifact-hash.sh "${file}")"
+              printf 'format = "tar-zst"\nstrip_components = 1\nto = "/systems/linux-aarch64"\n\n'
+            done
+            # The corresponding sources of each layer. For the crosvm layer,
+            # which Ubuntu source package each redistributed library is from.
+            for pair in crosvm-linux-guest-aarch64:crosvm-linux-guest-sources-aarch64 \
+                        crosvm-aarch64:crosvm-sources-aarch64; do
+              file="${pair#*:}-${VERSION}.tar.zst"
+              printf '[[sources]]\nfor = "%s-%s.tar.zst"\n' "${pair%%:*}" "${VERSION}"
+              printf 'url = "https://github.com/%s/releases/download/%s/%s"\n' \
+                "${GITHUB_REPOSITORY}" "${VERSION}" "${file}"
+              printf 'sha256 = "%s"\n\n' "$(../scripts/compute-artifact-hash.sh "${file}")"
+            done
+            cat artifacts/crosvm-sources-aarch64.toml
+          } > manifest-crosvm-aarch64.toml
+          cat manifest-crosvm-aarch64.toml
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-crosvm-aarch64
+          if-no-files-found: error
+          path: |
+            producer/crosvm-aarch64-${{ env.VERSION }}.tar.zst
+            producer/crosvm-sources-aarch64-${{ env.VERSION }}.tar.zst
+            producer/crosvm-linux-guest-aarch64-${{ env.VERSION }}.tar.zst
+            producer/crosvm-linux-guest-sources-aarch64-${{ env.VERSION }}.tar.zst
+            producer/manifest-crosvm-aarch64.toml
