@@ -106,9 +106,11 @@ fetch_launchpad_source() {
     local source="$1" version="$2" dir="$3"
     local base="https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/${source}/${version}"
     local dsc="${source}_${version#*:}.dsc" sum file
-    curl -fsSL --retry 3 "${base}/${dsc}" -o "${dir}/${dsc}"
+    # The librarian drops long transfers; resume them.
+    local curl=(curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 -C -)
+    "${curl[@]}" "${base}/${dsc}" -o "${dir}/${dsc}"
     while read -r sum _ file; do
-        curl -fsSL --retry 3 "${base}/${file}" -o "${dir}/${file}"
+        "${curl[@]}" "${base}/${file}" -o "${dir}/${file}"
         echo "${sum}  ${dir}/${file}" | sha256sum -c --quiet -
     done < <(sed -n '/^Checksums-Sha256:/,/^[^ ]/{/^ /p}' "${dir}/${dsc}")
 }

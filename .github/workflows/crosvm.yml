@@ -35,7 +35,8 @@ jobs:
           persist-credentials: false
 
       # deb-src entries let build_crosvm.sh fetch the source packages of the
-      # Ubuntu libraries it redistributes.
+      # Ubuntu libraries it redistributes. Upgrading those libraries to the
+      # archive's current versions keeps their sources on the mirror.
       - name: Install build prerequisites
         run: |
           sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
@@ -44,7 +45,8 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
             build-essential curl ca-certificates git pkg-config libcap-dev libssl-dev \
             clang libclang-dev protobuf-compiler python3 \
-            flex bison bc libelf-dev xz-utils bzip2 cpio file zstd
+            flex bison bc libelf-dev xz-utils bzip2 cpio file zstd \
+            libc6 libcap2 libgcc-s1
 
       # The same Rust release crosvm was first brought up with on Scarlet.
       - name: Install Rust 1.88.0
