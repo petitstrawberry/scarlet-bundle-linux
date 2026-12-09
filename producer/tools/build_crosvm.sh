@@ -65,7 +65,9 @@ while read -r library; do
     resolved="$(readlink -f "${library}")"
     package=""
     for candidate in "${library}" "${resolved}" "${resolved#/usr}" "/usr${library}"; do
-        if owner="$(dpkg -S "${candidate}" 2>/dev/null)"; then
+        # Diversion lines name the diverting package in prose; skip them.
+        owner="$(dpkg -S "${candidate}" 2>/dev/null | grep -v '^diversion ' | head -n1)" || true
+        if [[ -n "${owner}" ]]; then
             package="${owner%%:*}"
             break
         fi
