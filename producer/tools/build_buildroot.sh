@@ -220,9 +220,19 @@ configure_buildroot() {
 
 # The output cache can outlive the separate download cache. Prefetching all
 # configured sources keeps cached builds usable by both the build and legal-info.
+# A restored output tree records every package as downloaded, so `make source`
+# there fetches nothing; run it in a scratch output with the same configuration.
 prefetch_buildroot_sources() {
     echo "==> Prefetching Buildroot package sources..."
-    buildroot_make "-j${MAKE_JOBS}" source
+    local scratch
+    scratch="$(mktemp -d "${BUILDROOT_DIR}/prefetch.XXXXXX")"
+    cp "${OUTPUT_DIR}/.config" "${scratch}/.config"
+    make -C "${SOURCE_DIR}" \
+        "O=${scratch}" \
+        "BR2_EXTERNAL=${EXTERNAL_DIR}" \
+        "BR2_DL_DIR=${BUILDROOT_DL_DIR}" \
+        "-j${MAKE_JOBS}" source
+    rm -rf "${scratch}"
 }
 
 archive_release_outputs() {
